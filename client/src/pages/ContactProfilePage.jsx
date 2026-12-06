@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   ExternalLink,
   FileText,
   Mail,
   MapPin,
   Search,
+  Server,
   ShieldAlert,
   Sparkles,
   User
@@ -195,6 +198,7 @@ function ContactDetailView({ contactId }) {
   const [emailFinder, setEmailFinder] = useState(null);
   const [activeTab, setActiveTab] = useState("background");
   const [copiedAddress, setCopiedAddress] = useState("");
+  const [expandedPattern, setExpandedPattern] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -557,11 +561,19 @@ function ContactDetailView({ contactId }) {
         <Card role="tabpanel">
           <CardHeader
             title="Candidate email patterns"
-            description="Generated from the founder's name and domain MX records for research reference."
+            description="Generated from the founder's name and domain MX + SPF records for research reference."
             action={
-              <Badge variant={emailFinder.mxStatus.ok ? "success" : "danger"}>
-                {emailFinder.mxStatus.message}
-              </Badge>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                <Badge variant={emailFinder.mxStatus.ok ? "success" : "danger"}>
+                  {emailFinder.mxStatus.message}
+                </Badge>
+                {emailFinder.provider && (
+                  <Badge variant="neutral">
+                    <Server size={12} aria-hidden="true" />
+                    Provider: {emailFinder.providerLabel || emailFinder.provider}
+                  </Badge>
+                )}
+              </div>
             }
           />
 
@@ -600,34 +612,88 @@ function ContactDetailView({ contactId }) {
               { key: "pattern", label: "Pattern" },
               { key: "address", label: "Candidate address" },
               { key: "confidence", label: "Confidence" },
-              { key: "copy", label: "" }
+              { key: "actions", label: "" }
             ]}
           >
             {emailFinder.candidates.map((item) => {
               const isCopied = copiedAddress === item.candidateEmail;
+              const isExpanded = expandedPattern === item.patternKey;
+              const evidenceList = Array.isArray(item.evidence) ? item.evidence : [];
+              const sourceLink = item.sourceUrl || emailFinder.publicEmailSourceUrl;
+
               return (
-                <tr key={item.patternKey}>
-                  <td>
-                    <code>{item.patternKey}</code>
-                  </td>
-                  <td className="mono">{item.candidateEmail}</td>
-                  <td>
-                    <Badge variant={getConfidenceVariant(item.confidence)}>
-                      {item.confidence}
-                    </Badge>
-                  </td>
-                  <td style={{ textAlign: "right" }}>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleCopy(item.candidateEmail)}
-                      aria-label={`Copy ${item.candidateEmail}`}
-                    >
-                      {isCopied ? <Check size={14} color="var(--success)" /> : <Copy size={14} />}
-                      <span>{isCopied ? "Copied" : "Copy"}</span>
-                    </Button>
-                  </td>
-                </tr>
+                <Fragment key={item.patternKey}>
+                  <tr>
+                    <td>
+                      <code>{item.patternKey}</code>
+                    </td>
+                    <td className="mono">{item.candidateEmail}</td>
+                    <td>
+                      <Badge variant={getConfidenceVariant(item.confidence)}>
+                        {item.confidence}
+                      </Badge>
+                    </td>
+                    <td style={{ textAlign: "right" }}>
+                      <div className="btn-row" style={{ justifyContent: "flex-end" }}>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-expanded={isExpanded}
+                          onClick={() =>
+                            setExpandedPattern((prev) =>
+                              prev === item.patternKey ? "" : item.patternKey
+                            )
+                          }
+                        >
+                          <span>Why?</span>
+                          {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleCopy(item.candidateEmail)}
+                          aria-label={`Copy ${item.candidateEmail}`}
+                        >
+                          {isCopied ? <Check size={14} color="var(--success)" /> : <Copy size={14} />}
+                          <span>{isCopied ? "Copied" : "Copy"}</span>
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                  {isExpanded && (
+                    <tr>
+                      <td colSpan={4} style={{ background: "var(--bg)", paddingTop: "10px", paddingBottom: "12px" }}>
+                        <div style={{ display: "flex", flexDirection: "column", gap: "6px", fontSize: "var(--text-caption)", color: "var(--text-secondary)" }}>
+                          <div style={{ fontWeight: 600, color: "var(--text)" }}>
+                            Evidence for <code>{item.patternKey}</code> ({item.confidence})
+                          </div>
+                          {evidenceList.length > 0 ? (
+                            <ul style={{ margin: 0, paddingLeft: "18px", display: "flex", flexDirection: "column", gap: "3px" }}>
+                              {evidenceList.map((reason, idx) => (
+                                <li key={idx}>{reason}</li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <span>No additional evidence recorded.</span>
+                          )}
+                          {sourceLink && (
+                            <div>
+                              <strong>Source:</strong>{" "}
+                              <a
+                                href={sourceLink}
+                                target="_blank"
+                                rel="noreferrer"
+                                style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}
+                              >
+                                {sourceLink} <ExternalLink size={12} aria-hidden="true" />
+                              </a>
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               );
             })}
           </Table>

@@ -1,4 +1,4 @@
-const dns = require("dns").promises;
+const { detectProvider, PROVIDER_LABELS } = require("./discovery/providerDetect");
 
 const DEFAULT_PATTERN_ORDER = ["first", "first.last", "firstlast", "f.last", "first_last"];
 
@@ -59,12 +59,12 @@ function buildLocalPart(patternKey, first, last) {
 }
 
 /**
- * Checks whether a domain has valid MX records using Node's built-in dns module.
- * Uses a short timeout so unreachable DNS servers do not stall the API.
+ * Checks whether a domain has valid MX records (backed by providerDetect).
  */
 async function checkDomainMx(domain) {
-  const cleanDomain = String(domain || "").trim().toLowerCase();
-  if (!cleanDomain || !cleanDomain.includes(".")) {
+  const info = await detectProvider(domain);
+
+  if (!info.mxOk) {
     return {
       ok: false,
       message: "Domain does not accept email",
@@ -72,61 +72,63 @@ async function checkDomainMx(domain) {
     };
   }
 
-  try {
-    const timeoutPromise = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error("DNS MX lookup timed out")), 4000)
-    );
-
-    const records = await Promise.race([dns.resolveMx(cleanDomain), timeoutPromise]);
-
-    // Filter out RFC 7505 "null MX" records (exchange "." or empty) which explicitly reject mail.
-    const validRecords = (Array.isArray(records) ? records : []).filter(
-      (rec) => rec && rec.exchange && rec.exchange !== "."
-    );
-
-    if (validRecords.length === 0) {
-      return {
-        ok: false,
-        message: "Domain does not accept email",
-        records: []
-      };
-    }
-
-    const sorted = validRecords.sort((a, b) => a.priority - b.priority);
-    return {
-      ok: true,
-      message: "Domain accepts email (MX verified)",
-      records: sorted.map((r) => ({ exchange: r.exchange, priority: r.priority }))
-    };
-  } catch (_err) {
-    return {
-      ok: false,
-      message: "Domain does not accept email",
-      records: []
-    };
-  }
+  return {
+    ok: true,
+    message: "Domain accepts email (MX verified)",
+    records: info.mxRecords
+  };
 }
 
 /**
- * Pure helper that builds ordered candidate email patterns and assigns confidence badges
- * given the contact metadata and whether the domain's MX check passed.
+ * Finds whether another contact at the same domain already has a published/known pattern.
  */
-function buildCandidates(contact, mxOk) {
+function findSameDomainEvidence(contact, peerContacts) {
+  const domain = String(contact.companyDomain || "").trim().toLowerCase();
+  if (!domain || !Array.isArray(peerContacts)) return null;
+
+  for (const peer of peerContacts) {
+    if (!peer || peer.id === contact.id) continue;
+    const peerDomain = String(peer.companyDomain || "").trim().toLowerCase();
+    const peerPattern = DEFAULT_PATTERN_ORDER.includes(peer.knownEmailPattern)
+      ? peer.knownEmailPattern
+      : "";
+
+    if (peerDomain === domain && peerPattern) {
+      return {
+        pattern: peerPattern,
+        sourceUrl: String(peer.publicEmailSourceUrl || peer.sourceUrl || "").trim() || null,
+        peerName: peer.name || peer.id
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Pure helper that builds ordered candidate email patterns, assigns Found / Likely / Guess
+ * confidence badges, and attaches an `evidence` array explaining every score.
+ */
+function buildCandidates(contact, mxOk, options = {}) {
   const domain = String(contact.companyDomain || "").trim().toLowerCase();
   const { first, last } = parseNameTokens(contact.name);
+
+  const provider = options.provider || (mxOk ? "other" : "none");
+  const providerLabel = options.providerLabel || PROVIDER_LABELS[provider] || PROVIDER_LABELS.none;
+  const hasSpf = Boolean(options.hasSpf);
 
   const knownPattern = DEFAULT_PATTERN_ORDER.includes(contact.knownEmailPattern)
     ? contact.knownEmailPattern
     : "";
   const publicEmailSourceUrl = String(contact.publicEmailSourceUrl || "").trim();
+  const sameDomainEvidence = findSameDomainEvidence(contact, options.peerContacts);
 
-  // If the user recorded a knownEmailPattern on this contact, place it first in the list.
-  const orderedPatterns = knownPattern
-    ? [knownPattern, ...DEFAULT_PATTERN_ORDER.filter((p) => p !== knownPattern)]
+  // Order priority: contact's own knownEmailPattern -> peer same-domain pattern -> default order.
+  const priorityPattern = knownPattern || (sameDomainEvidence ? sameDomainEvidence.pattern : "");
+  const orderedPatterns = priorityPattern
+    ? [priorityPattern, ...DEFAULT_PATTERN_ORDER.filter((p) => p !== priorityPattern)]
     : [...DEFAULT_PATTERN_ORDER];
 
-  // If a contact only has a single name word, patterns with last name collapse to "first";
-  // deduplicate generated addresses while keeping the highest-priority pattern entry.
   const seenAddresses = new Set();
   const candidates = [];
 
@@ -138,17 +140,47 @@ function buildCandidates(contact, mxOk) {
     seenAddresses.add(candidateEmail);
 
     let confidence = "Guess";
-    if (mxOk && knownPattern && patternKey === knownPattern) {
-      // "Found" is only assigned when the user recorded a publicEmailSourceUrl proving where
-      // this format was publicly observed (without storing the email address itself).
-      confidence = publicEmailSourceUrl ? "Found" : "Likely";
+    let sourceUrl = null;
+    const evidence = [];
+
+    if (!mxOk) {
+      evidence.push("Domain MX check failed — all patterns downgraded to Guess");
+    } else if (knownPattern && patternKey === knownPattern && publicEmailSourceUrl) {
+      confidence = "Found";
+      sourceUrl = publicEmailSourceUrl;
+      evidence.push(`Published pattern (${patternKey}) confirmed on source page for ${contact.name}`);
+      evidence.push(
+        `Domain accepts email via ${providerLabel} (${hasSpf ? "MX + SPF verified" : "MX verified"})`
+      );
+    } else if (knownPattern && patternKey === knownPattern) {
+      confidence = "Likely";
+      evidence.push(`Matches recorded domain pattern (${patternKey})`);
+      evidence.push(
+        `Domain accepts email via ${providerLabel} (${hasSpf ? "MX + SPF verified" : "MX verified"})`
+      );
+    } else if (!knownPattern && sameDomainEvidence && patternKey === sameDomainEvidence.pattern) {
+      confidence = "Likely";
+      sourceUrl = sameDomainEvidence.sourceUrl;
+      evidence.push(
+        `Pattern (${patternKey}) learned from published record at the same domain (${sameDomainEvidence.peerName})`
+      );
+      evidence.push(
+        `Domain accepts email via ${providerLabel} (${hasSpf ? "MX + SPF verified" : "MX verified"})`
+      );
+    } else {
+      evidence.push("No published pattern evidence for this person or domain");
+      evidence.push(
+        `Domain accepts email via ${providerLabel} (${hasSpf ? "MX + SPF verified" : "MX verified"})`
+      );
     }
 
     candidates.push({
       patternKey,
       label: PATTERN_LABELS[patternKey],
       candidateEmail,
-      confidence
+      confidence,
+      evidence,
+      sourceUrl
     });
   }
 
@@ -161,17 +193,39 @@ function buildCandidates(contact, mxOk) {
 }
 
 /**
- * Generates candidate email patterns and assigns Found / Likely / Guess confidence badges.
+ * Generates candidate email patterns, detects mail provider via MX + SPF,
+ * and assigns Found / Likely / Guess confidence with `evidence`.
  * Never stores real email addresses and never sends any email.
  */
-async function findEmailPatterns(contact) {
+async function findEmailPatterns(contact, options = {}) {
   const domain = String(contact.companyDomain || "").trim().toLowerCase();
-  const mxStatus = await checkDomainMx(domain);
-  const built = buildCandidates(contact, mxStatus.ok);
+  const providerInfo = await detectProvider(domain);
+
+  const mxStatus = providerInfo.mxOk
+    ? {
+        ok: true,
+        message: "Domain accepts email (MX verified)",
+        records: providerInfo.mxRecords
+      }
+    : {
+        ok: false,
+        message: "Domain does not accept email",
+        records: []
+      };
+
+  const built = buildCandidates(contact, mxStatus.ok, {
+    provider: providerInfo.provider,
+    providerLabel: providerInfo.providerLabel,
+    hasSpf: providerInfo.spfRecords.length > 0,
+    peerContacts: options.peerContacts
+  });
 
   return {
     contactId: contact.id,
     domain: built.domain,
+    provider: providerInfo.provider,
+    providerLabel: providerInfo.providerLabel,
+    spfRecords: providerInfo.spfRecords,
     mxStatus,
     knownEmailPattern: built.knownPattern,
     publicEmailSourceUrl: built.publicEmailSourceUrl,
