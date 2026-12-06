@@ -6,7 +6,12 @@ const env = require("./env");
  * Fails loudly with an actionable message if MONGODB_URI is missing or still a placeholder.
  */
 async function connectDB() {
-  if (!env.mongodbUri || env.mongodbUri.includes("<username>")) {
+  if (
+    !env.mongodbUri ||
+    env.mongodbUri.includes("<username>") ||
+    env.mongodbUri.includes("<password>") ||
+    env.mongodbUri.includes("<db_password>")
+  ) {
     throw new Error(
       "MONGODB_URI is missing or still contains placeholder values. " +
         "Copy .env.example to .env and set a valid MongoDB Atlas (or local) connection string."

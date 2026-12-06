@@ -93,24 +93,22 @@ cp .env.example .env
 Fill in `MONGODB_URI`, `TEST_RECIPIENT`, and SMTP credentials (for quick testing, create a free inbox at [ethereal.email/create](https://ethereal.email/create)).
 
 ### 3. Validate & seed the database
-```bash
-# From repo root: validate data/startups.json
-node scripts/validate-data.js
+> Note: On a fresh fork with an empty database, starting `/server` automatically seeds `data/startups.json` on first boot. Run the commands below anytime you edit `data/startups.json`:
 
-# From /server: seed MongoDB
-cd server
+```bash
+# From repo root: validate data/startups.json and sync MongoDB
+npm run validate
 npm run seed
 ```
 
-### 4. Run unit tests & build check
+### 4. Run unit tests, inference evaluation & build check
 ```bash
-# Server unit tests (built-in node --test)
-cd server
+# From repo root
 npm test
+npm run evaluate
 
 # Client production build
-cd ../client
-npm run build
+cd client && npm run build
 ```
 
 ### 5. Start locally

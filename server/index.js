@@ -2,6 +2,7 @@ const express = require("express");
 const cors = require("cors");
 const env = require("./utils/env");
 const { connectDB, getDbStatusLabel } = require("./utils/db");
+const { seedIfEmpty } = require("./utils/seed");
 const Startup = require("./models/Startup");
 const Contact = require("./models/Contact");
 
@@ -87,6 +88,7 @@ app.use((err, _req, res, _next) => {
 async function startServer() {
   try {
     await connectDB();
+    await seedIfEmpty();
     app.listen(env.port, () => {
       console.log(`Server listening on http://localhost:${env.port}`);
     });

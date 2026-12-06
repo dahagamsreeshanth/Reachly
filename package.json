@@ -1,0 +1,11 @@
+{
+  "name": "reachly",
+  "private": true,
+  "description": "Reachly — Indian startup cold-email outreach tool",
+  "scripts": {
+    "validate": "node scripts/validate-data.js",
+    "evaluate": "node scripts/evaluate.js",
+    "seed": "node server/utils/seed.js",
+    "test": "node --test server/tests/*.test.js"
+  }
+}
