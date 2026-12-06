@@ -87,7 +87,7 @@ Open **`http://localhost:5173`** in your browser.
 
 ```text
 React UI (/client, port 5173)
-   │  Vite proxies /api/* -> http://localhost:5000 (or VITE_API_URL in prod)
+   │  Vite proxies /api/* -> http://localhost:5000
    ▼
 Express API (/server, port 5000)
    ├── routes/profile.js      ──▶ services/cvParser.js (pdf-parse + regex + dictionaries)
@@ -163,7 +163,6 @@ Express API (/server, port 5000)
 | `USE_LLM` | No | `false` | Set `true` only if running local Ollama |
 | `OLLAMA_URL` | No | `http://localhost:11434` | Local Ollama endpoint |
 | `OLLAMA_MODEL` | No | `llama3.2` | Local Ollama model |
-| `VITE_API_URL` | Prod only | — | Render backend URL for Vercel builds (unset locally) |
 
 ---
 
@@ -188,20 +187,3 @@ cd client && npm run build
 
 - **Server ([server/package.json](server/package.json)):** `express`, `mongoose`, `dotenv`, `cors`, `multer`, `pdf-parse`, `nodemailer`
 - **Client ([client/package.json](client/package.json)):** `react`, `react-dom`, `react-router-dom`, `lucide-react`, `vite`, `@vitejs/plugin-react`
-
----
-
-## Free Hosting Deployment (Optional)
-
-### Backend on Render (Free Web Service)
-1. Create a Web Service connected to your forked GitHub repo (or use [render.yaml](render.yaml)):
-   - **Root Directory:** `server`
-   - **Build Command:** `npm install`
-   - **Start Command:** `npm start`
-   - **Health Check Path:** `/api/health`
-2. Add your `.env` variables in Render Dashboard (`MONGODB_URI`, `CLIENT_URL`, `TEST_RECIPIENT`, `SMTP_*`, `USE_LLM=false`).
-
-### Frontend on Vercel (Hobby Free Tier)
-1. Import the repo in Vercel with **Root Directory** set to `client` (Framework Preset: **Vite**; [client/vercel.json](client/vercel.json) handles SPA routing).
-2. Add `VITE_API_URL=https://<your-render-app>.onrender.com` and deploy.
-3. Update `CLIENT_URL` on Render to your final `https://<your-app>.vercel.app` URL.
