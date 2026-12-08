@@ -3,11 +3,33 @@
 **Reachly** is a full-stack cold-email outreach tool inspired by **Mapped**, built for discovering and reaching out to founders at Indian startups using a curated public dataset.
 
 ### Core Workflow
+
+
+<img width="1920" height="1080" alt="Screenshot 2026-12-08 223843" src="https://github.com/user-attachments/assets/96ba267a-55f9-44e5-b634-88a19b5cfad7" />
+
+
 1. **Profile (`/`)** — Upload a PDF CV or paste bio text; Reachly extracts your college, degree, past companies, skills, city, and domain interests locally (no LLM) as editable chips.
+
+<img width="1920" height="1080" alt="Screenshot 2026-12-08 223617" src="https://github.com/user-attachments/assets/56598519-7ea6-47b1-8a27-2281c1b8745c" />
+
+
 2. **Matches (`/matches`)** — Ranks founders by weighted overlap (`+3` same college, `+3` shared company, `+2` skill, `+2` domain, `+1` city), shows why each match is relevant, and supports filtering by domain/city.
+
+<img width="1920" height="1080" alt="Screenshot 2026-12-08 223636" src="https://github.com/user-attachments/assets/575193c6-8cfc-4335-b154-01ad3b79b66e" />
+
+<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/1c303703-efc7-4942-97b7-e65e6c464dd2" />
+
+
 3. **Contact Profile (`/contacts/:id`)** — Displays the founder's background, verified source links, live DNS MX + SPF mail provider detection, candidate email patterns (`Found` / `Likely` / `Guess`), and a **"Why?"** evidence breakdown per pattern.
 4. **Email Review (`/review`)** — Generates a short (`<120`-word) cold email using *only* shared facts alongside a live email preview, and test-sends exclusively to your `TEST_RECIPIENT` inbox.
+
+<img width="1920" height="1080" alt="Screenshot 2026-12-08 223648" src="https://github.com/user-attachments/assets/3903d133-e4b2-4d91-873c-f3246e49a5e2" />
+
+
 5. **Outreach Tracker (`/tracker`)** — Tracks `Drafted`, `Sent (test)`, `Replied`, and `No reply` statuses with follow-up notes.
+
+<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/b9b0e289-b233-4f1b-b849-5c0620f65747" />
+
 6. **Add Company (`/add-company`)** — Checks existing domain records, generates pattern previews & JSON seed snippets without scraping, and shows live database coverage across domains and Hyderabad.
 
 ---
